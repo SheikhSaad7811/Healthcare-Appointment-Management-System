@@ -1,0 +1,153 @@
+version: '3.8'
+
+services:
+  patient-service:
+    build:
+      context: ../services/patient-service
+      dockerfile: Dockerfile
+    image: healthcare/patient-service:2.0.0
+    container_name: patient-service
+    ports:
+      - "5001:5001"
+    environment:
+      - PORT=5001
+      - SERVICE_NAME=patient-service
+      - VERSION=2.0.0
+      - DATABASE_URL=postgresql://healthcare:healthcare123@postgres:5432/healthcare_db
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - healthcare-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  appointment-service:
+    build:
+      context: ../services/appointment-service
+      dockerfile: Dockerfile
+    image: healthcare/appointment-service:2.0.0
+    container_name: appointment-service
+    ports:
+      - "5002:5002"
+    environment:
+      - PORT=5002
+      - SERVICE_NAME=appointment-service
+      - VERSION=2.0.0
+      - PATIENT_SERVICE_URL=http://patient-service:5001
+      - DATABASE_URL=postgresql://healthcare:healthcare123@postgres:5432/healthcare_db
+    depends_on:
+      postgres:
+        condition: service_healthy
+      patient-service:
+        condition: service_started
+    networks:
+      - healthcare-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5002/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  notification-service:
+    build:
+      context: ../services/notification-service
+      dockerfile: Dockerfile
+    image: healthcare/notification-service:2.0.0
+    container_name: notification-service
+    ports:
+      - "5003:5003"
+    environment:
+      - PORT=5003
+      - SERVICE_NAME=notification-service
+      - VERSION=2.0.0
+      - PATIENT_SERVICE_URL=http://patient-service:5001
+      - APPOINTMENT_SERVICE_URL=http://appointment-service:5002
+      - DATABASE_URL=postgresql://healthcare:healthcare123@postgres:5432/healthcare_db
+    depends_on:
+      postgres:
+        condition: service_healthy
+      patient-service:
+        condition: service_started
+      appointment-service:
+        condition: service_started
+    networks:
+      - healthcare-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5003/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  analytics-service:
+    build:
+      context: ../services/analytics-service
+      dockerfile: Dockerfile
+    image: healthcare/analytics-service:2.0.0
+    container_name: analytics-service
+    ports:
+      - "5004:5004"
+    environment:
+      - PORT=5004
+      - SERVICE_NAME=analytics-service
+      - VERSION=2.0.0
+      - PATIENT_SERVICE_URL=http://patient-service:5001
+      - APPOINTMENT_SERVICE_URL=http://appointment-service:5002
+      - NOTIFICATION_SERVICE_URL=http://notification-service:5003
+      - DATABASE_URL=postgresql://healthcare:healthcare123@postgres:5432/healthcare_db
+    depends_on:
+      postgres:
+        condition: service_healthy
+      patient-service:
+        condition: service_started
+      appointment-service:
+        condition: service_started
+      notification-service:
+        condition: service_started
+    networks:
+      - healthcare-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5004/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: healthcare-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=healthcare
+      - POSTGRES_PASSWORD=healthcare123
+      - POSTGRES_DB=healthcare_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - healthcare-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U healthcare"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+    name: healthcare_postgres_data
+
+networks:
+  healthcare-network:
+    driver: bridge
+    name: healthcare-network

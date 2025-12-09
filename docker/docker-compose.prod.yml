@@ -1,0 +1,117 @@
+version: '3.8'
+
+# Production Docker Compose Configuration
+# Includes production-ready settings for Azure deployment
+
+services:
+  patient-service:
+    image: ${AZURE_REGISTRY}/healthcare/patient-service:2.0.0
+    container_name: patient-service-prod
+    ports:
+      - "5001:5001"
+    environment:
+      - PORT=5001
+      - SERVICE_NAME=patient-service
+      - VERSION=2.0.0
+      - ENVIRONMENT=production
+      - LOG_LEVEL=info
+    networks:
+      - healthcare-network
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+
+  appointment-service:
+    image: ${AZURE_REGISTRY}/healthcare/appointment-service:2.0.0
+    container_name: appointment-service-prod
+    ports:
+      - "5002:5002"
+    environment:
+      - PORT=5002
+      - SERVICE_NAME=appointment-service
+      - VERSION=2.0.0
+      - ENVIRONMENT=production
+      - LOG_LEVEL=info
+      - PATIENT_SERVICE_URL=http://patient-service:5001
+    depends_on:
+      - patient-service
+    networks:
+      - healthcare-network
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+
+  notification-service:
+    image: ${AZURE_REGISTRY}/healthcare/notification-service:2.0.0
+    container_name: notification-service-prod
+    ports:
+      - "5003:5003"
+    environment:
+      - PORT=5003
+      - SERVICE_NAME=notification-service
+      - VERSION=2.0.0
+      - ENVIRONMENT=production
+      - LOG_LEVEL=info
+      - PATIENT_SERVICE_URL=http://patient-service:5001
+      - APPOINTMENT_SERVICE_URL=http://appointment-service:5002
+    depends_on:
+      - patient-service
+      - appointment-service
+    networks:
+      - healthcare-network
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+
+  analytics-service:
+    image: ${AZURE_REGISTRY}/healthcare/analytics-service:2.0.0
+    container_name: analytics-service-prod
+    ports:
+      - "5004:5004"
+    environment:
+      - PORT=5004
+      - SERVICE_NAME=analytics-service
+      - VERSION=2.0.0
+      - ENVIRONMENT=production
+      - LOG_LEVEL=info
+      - PATIENT_SERVICE_URL=http://patient-service:5001
+      - APPOINTMENT_SERVICE_URL=http://appointment-service:5002
+      - NOTIFICATION_SERVICE_URL=http://notification-service:5003
+    depends_on:
+      - patient-service
+      - appointment-service
+      - notification-service
+    networks:
+      - healthcare-network
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+
+networks:
+  healthcare-network:
+    driver: bridge
+    name: healthcare-network-prod
